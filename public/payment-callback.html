@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تأیید پرداخت | دنتو دِک</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;900&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Vazirmatn',sans-serif;background:#0a0a14;color:#f0f0fa;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .box{max-width:380px;width:100%;text-align:center}
+  .icon{font-size:72px;margin-bottom:20px;animation:bounce 1s ease infinite alternate}
+  @keyframes bounce{from{transform:translateY(0)}to{transform:translateY(-10px)}}
+  .title{font-size:24px;font-weight:900;margin-bottom:10px}
+  .sub{font-size:14px;color:#8a8aa8;line-height:1.7;margin-bottom:28px}
+  .btn{display:block;width:100%;padding:16px;border-radius:14px;border:none;background:linear-gradient(135deg,#F5A623,#7B6FE8);color:#fff;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer;text-decoration:none}
+  .spinner{width:40px;height:40px;border:4px solid #2e2e48;border-top-color:#F5A623;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 20px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .error-box{background:rgba(255,90,110,0.1);border:1px solid rgba(255,90,110,0.3);border-radius:14px;padding:16px;margin-bottom:20px;font-size:13px;color:#ff5a6e}
+</style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<div class="box" id="box">
+  <div class="spinner"></div>
+  <div class="title">در حال تأیید پرداخت...</div>
+  <div class="sub">لطفاً چند لحظه صبر کن</div>
+</div>
+<script>
+const SUPABASE_URL='https://ypzupqhfyrjmykrnrwvh.supabase.co';
+const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlwenVwcWhmeXJqbXlrcm5yd3ZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjE5NDQsImV4cCI6MjA5ODIzNzk0NH0.1qtQuCj7fHP8wPFGwcNg3desGKj70xUapJrv9ih6y4I';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function verify(){
+  const params=new URLSearchParams(window.location.search);
+  const trackId=params.get('trackId');
+
+  const box=document.getElementById('box');
+
+  // به success توی URL اعتماد نمی‌کنیم — منبع حقیقت، verify نزد زیباله.
+  // (زیبال وقتی verify نشده باشه success=0 می‌ده، حتی اگه پرداخت موفق بوده)
+  if(!trackId){
+    box.innerHTML=`<div class="icon">⚠️</div><div class="title">خطا</div><div class="sub">اطلاعات پرداخت ناقصه.</div><a href="/index.html" class="btn">بازگشت</a>`;
+    return;
+  }
+
+  try{
+    // نمایش وضعیت برای عیب‌یابی
+    const dbg=(t)=>{ const d=document.getElementById('dbg'); if(d) d.textContent=t; };
+    box.innerHTML=`<div class="spinner"></div><div class="title">در حال تأیید پرداخت...</div><div class="sub" id="dbg">شروع...</div>`;
+
+    // session ممکنه چند لحظه بعد از برگشت لود شه؛ چند بار امتحان کن
+    dbg('در حال خواندن session...');
+    let session=null;
+    for(let i=0;i<5;i++){
+      const r=await sb.auth.getSession();
+      session=r.data.session;
+      if(session) break;
+      await new Promise(res=>setTimeout(res,600));
+    }
+    if(!session){
+      box.innerHTML=`<div class="icon">⚠️</div><div class="title">نیاز به ورود</div><div class="sub">برای تکمیل، دوباره وارد شو.<br>trackId: ${trackId}</div><a href="/index.html?payment=${trackId}" class="btn">ورود و ادامه</a>`;
+      return;
+    }
+    const uid=session.user.id;
+    dbg('در حال تأیید پرداخت نزد زیبال...');
+
+    // ۱) اول و مهم‌تر از همه: verify نزد زیبال (پول رو نهایی می‌کنه)
+    let vdata=null;
+    try{
+      const res=await fetch(`/pay-verify.php`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({trackId})
+      });
+      vdata=await res.json();
+    }catch(fe){
+      box.innerHTML=`<div class="icon">⚠️</div><div class="title">خطا در تأیید</div><div class="error-box">اتصال به pay-verify.php ناموفق: ${fe.message}</div><a href="/index.html" class="btn">بازگشت</a>`;
+      return;
+    }
+    if(!vdata || !vdata.success){
+      box.innerHTML=`
+        <div class="icon">⚠️</div>
+        <div class="title">پرداخت تأیید نشد</div>
+        <div class="error-box">${(vdata&&vdata.error)||'خطای نامشخص'}</div>
+        <div class="sub">اگه پول کسر شد، معمولاً ۲۴ تا ۷۲ ساعت کاری خودکار برمی‌گرده.</div>
+        <a href="/index.html" class="btn">بازگشت به اپ</a>`;
+      return;
+    }
+
+    // ۲) verify موفق بود؛ حالا پلن رو پیدا کن (دیتابیس یا localStorage)
+    dbg('در حال فعال‌سازی اشتراک...');
+    let pr=null;
+    try{
+      const r=await sb.from('payment_requests')
+        .select('*').eq('track_id',String(trackId)).eq('user_id',uid).maybeSingle();
+      pr=r.data;
+    }catch(e){}
+    if(!pr){
+      try{
+        const saved=JSON.parse(localStorage.getItem('pendingPayment')||'null');
+        if(saved && saved.trackId===String(trackId)){
+          pr={id:null, plan:saved.plan, _duration:saved.duration_days, _fromLocal:true, discount_code:saved.discountCode||null};
+        }
+      }catch(e){}
+    }
+    // اگه پلن پیدا نشد، از orderId داخل URL پلن رو دربیار (userId-planId-timestamp)
+    if(!pr){
+      const oid=params.get('orderId')||'';
+      box.innerHTML=`<div class="icon">✅</div><div class="title">پرداخت تأیید شد</div><div class="sub">ولی اطلاعات پلن پیدا نشد.<br>با پشتیبانی تماس بگیر تا اشتراکت دستی فعال شه.<br><span style="font-size:10px;direction:ltr">track:${trackId}</span></div><a href="/index.html" class="btn">بازگشت</a>`;
+      return;
+    }
+    if(pr.status==='paid'){ showActivated(pr.plan); return; }
+
+    // ۲) مدت اشتراک
+    let days = pr._duration || 30;
+    if(!pr._fromLocal){
+      const {data:plan}=await sb.from('plans').select('duration_days').eq('name',pr.plan).maybeSingle();
+      if(plan&&plan.duration_days) days=plan.duration_days;
+    }
+    const now=new Date();
+    let startFrom = now;
+    try{
+      const {data:curSub}=await sb.from('subscriptions').select('expires_at,is_active').eq('user_id',uid).maybeSingle();
+      if(curSub && curSub.is_active && curSub.expires_at && new Date(curSub.expires_at)>now){
+        startFrom = new Date(curSub.expires_at);
+      }
+    }catch(e){}
+    const expires=new Date(startFrom.getTime()+days*86400000);
+
+    // تراکنش رو paid کن — چه از دیتابیس اومده (pr.id) چه از localStorage (با track_id)
+    if(pr.id){
+      const {error:upErr}=await sb.from('payment_requests').update({status:'paid'}).eq('id',pr.id);
+      if(upErr) console.error('pr update err', upErr);
+    }else{
+      // از track_id آپدیت کن (ممکنه ردیف pending وجود داشته باشه)
+      await sb.from('payment_requests').update({status:'paid'}).eq('track_id',String(trackId)).eq('user_id',uid);
+    }
+
+    // ۴) اشتراک رو فعال کن
+    const {data:existing}=await sb.from('subscriptions').select('user_id').eq('user_id',uid).maybeSingle();
+    const subData={plan:pr.plan,started_at:now.toISOString(),expires_at:expires.toISOString(),is_active:true};
+    let subErr=null;
+    if(existing){ const r=await sb.from('subscriptions').update(subData).eq('user_id',uid); subErr=r.error; }
+    else{ const r=await sb.from('subscriptions').insert({user_id:uid,...subData}); subErr=r.error; }
+    if(subErr){
+      box.innerHTML=`<div class="icon">⚠️</div><div class="title">پرداخت شد ولی فعال‌سازی خطا داد</div><div class="error-box">${subErr.message} (کد ${subErr.code||'?'})</div><div class="sub">با پشتیبانی تماس بگیر.</div><a href="/index.html" class="btn">بازگشت</a>`;
+      return;
+    }
+
+    // ۵) ثبت مصرف کد تخفیف (اگه استفاده شده) — سمت سرور و ضدتکرار
+    if(pr.discount_code){
+      try{ await sb.rpc('consume_discount',{p_code:pr.discount_code, p_track_id:String(trackId)}); }catch(e){}
+    }
+
+    // ۶) پاداش معرف — اگه این کاربر با کد معرف اومده و اولین خریدشه، به معرفش سکه بده
+    try{ await sb.rpc('grant_referral_on_purchase'); }catch(e){}
+
+    try{ localStorage.removeItem('pendingPayment'); }catch(e){}
+    showActivated(pr.plan, expires);
+  }catch(e){
+    box.innerHTML=`<div class="icon">⚠️</div><div class="title">خطای اتصال</div><div class="sub">اینترنتت رو چک کن و دوباره تلاش کن.</div><div class="error-box" style="font-size:11px;direction:ltr">${location.search} | ${e&&e.message?e.message:e}</div><a href="/index.html" class="btn">بازگشت</a>`;
+  }
+}
+function showActivated(planName, expires){
+  const box=document.getElementById('box');
+  const exp=expires?new Date(expires).toLocaleDateString('fa-IR'):'';
+  box.innerHTML=`
+    <div class="icon">🎉</div>
+    <div class="title">اشتراک فعال شد!</div>
+    <div class="sub">اشتراک ${planName||'پرو'} تو فعاله 🦷<br>${exp?'تا تاریخ '+exp:''}</div>
+    <a href="/index.html" class="btn">ورود به دنتو دِک ←</a>`;
+}
+
+verify();
+</script>
+</body>
+</html>
