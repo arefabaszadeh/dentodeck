@@ -1,0 +1,28 @@
+# ─── رازهای حساس — هرگز کامیت نشوند ───
+.env
+.env.*
+*service_role*
+*service-role*
+vapid-private*
+*private-key*
+*.pem
+secrets.txt
+secrets.md
+
+# ─── داده‌ی شخصی کاربران ───
+sql/data/*.csv
+exports/
+backups/
+*-users.csv
+*-profiles.csv
+*-payments.csv
+
+# ─── فایل‌های موقت ───
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.zip
+node_modules/
+__pycache__/
+*.pyc
